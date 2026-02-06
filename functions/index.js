@@ -7,10 +7,14 @@
  * See a full list of supported triggers at https://firebase.google.com/docs/functions
  */
 
+import axios from 'axios';
+
 const {setGlobalOptions} = require("firebase-functions");
 const {onRequest} = require("firebase-functions/https");
 const logger = require("firebase-functions/logger");
 const Alexa = require('ask-sdk-core');
+require('dotenv').config();
+
 
 // For cost control, you can set the maximum number of containers that can be
 // running at the same time. This helps mitigate the impact of unexpected
@@ -108,3 +112,51 @@ CancelAndStopIntentHandler
 )
 .addErrorHandlers(ErrorHandler)
 .create();
+
+const axios = require("axios");
+const admin = require("firebase-admin");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
+
+admin.initializeApp({
+  apiKey: process.env.APIKEY,
+  authDomain: process.env.AUTHDOMAIN,
+  projectId: process.env.PROJECTID,
+  storageBucket: process.env.STORAGEBUCKET,
+  messagingSenderId: process.env.MESSAGINGSENDERID,
+  appId: process.env.APPID,
+});
+
+const db = admin.firestore();
+
+// Firestore document
+const docRef = db.collection("Weather").doc("Missoula");
+
+// Scheduled every hour
+exports.pubsub = onSchedule("0 * * * *", async (event) => {
+
+  try {
+
+    const response = await axios.get(
+      "https://api.weatherstack.com/current",
+      {
+        params: {
+          access_key: process.env.WEATHERAPIKEY,
+          query: "Missoula"
+        }
+      }
+    );
+
+    const apiResponse = response.data;
+
+    await docRef.set({
+      current: apiResponse,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp()
+    });
+
+    console.log("Weather updated");
+
+  } catch (error) {
+    console.error(error);
+  }
+
+});
